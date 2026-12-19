@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Mi GPS Nav">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<title>Mi Band GPS Navigator</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#121d2e;--muted:#9fb0c7;--blue:#55b6ff;--line:#26364d;--green:#39d6a0}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f6f8fb;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{padding:16px 18px 12px;background:#101827;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
+.brand{font-weight:800;letter-spacing:.2px}.ver{font-size:11px;color:var(--muted);border:1px solid var(--line);padding:5px 8px;border-radius:20px}
+main{padding:14px;max-width:760px;margin:auto}.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:12px}
+label{display:block;color:var(--muted);font-size:12px;margin:0 0 7px}
+input{width:100%;background:#0b1423;color:#fff;border:1px solid #34465f;border-radius:12px;padding:13px;font-size:16px;outline:none}
+input:focus{border-color:var(--blue)}
+.row{display:flex;gap:8px}.row>*{min-width:0}.row input{flex:1}
+button{border:0;border-radius:12px;padding:13px 14px;font-size:14px;font-weight:700;background:#25364e;color:white}
+button.primary{background:#1687d9;color:white}button.green{background:#087e60}button:disabled{opacity:.45}
+#map{height:34vh;min-height:230px;border-radius:16px;overflow:hidden;border:1px solid var(--line);margin-bottom:12px}
+.status{font-size:12px;color:var(--muted);margin-top:8px;min-height:16px}
+.navbox{background:linear-gradient(145deg,#142b45,#102033);border:1px solid #285073;border-radius:18px;padding:17px;margin-bottom:12px}
+.kicker{font-size:11px;color:#a9c9e7;letter-spacing:1px;font-weight:700}
+.turn{font-size:27px;font-weight:850;margin:8px 0 0;line-height:1.15}
+.distance{font-size:38px;font-weight:850;color:var(--blue);margin-top:4px}
+.road{font-size:16px;font-weight:700;margin-top:8px}.sub{font-size:12px;color:var(--muted);margin-top:5px}
+.stats{display:flex;gap:8px;margin-top:12px}.stat{flex:1;background:#0b1423;border-radius:12px;padding:10px}.stat b{display:block;font-size:17px}.stat span{font-size:11px;color:var(--muted)}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.steps{max-height:190px;overflow:auto}.step{padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}.step:last-child{border:0}.step small{color:var(--muted)}
+.note{font-size:11px;color:var(--muted);line-height:1.45}.pill{display:inline-block;background:#143b35;color:#8af0ca;border-radius:20px;padding:5px 8px;font-size:11px}
+footer{text-align:center;color:#74869e;font-size:10px;padding:8px 18px 20px}
+.leaflet-control-attribution{font-size:9px!important}
+@media(min-width:650px){#map{height:390px}.turn{font-size:32px}}
+</style>
+</head>
+<body>
+<header><div class="brand">🧭 Mi Band GPS Navigator</div><div class="ver">BẢN 1.0</div></header>
+<main>
+ <section class="panel">
+  <label for="destination">ĐIỂM ĐẾN</label>
+  <div class="row"><input id="destination" placeholder="Ví dụ: Chợ Bến Cát, Bình Dương"><button id="searchBtn" class="primary">Tìm</button></div>
+  <div class="status" id="status">Nhập điểm đến rồi nhấn Tìm. Cho phép Safari truy cập vị trí khi được hỏi.</div>
+  <div class="actions"><button id="locateBtn">◎ Vị trí của tôi</button><button id="routeBtn" class="green" disabled>Bắt đầu dẫn đường</button></div>
+ </section>
+ <div id="map"></div>
+ <section class="navbox">
+  <div class="kicker">CHỈ DẪN TIẾP THEO</div>
+  <div class="turn" id="instruction">Chưa có tuyến đường</div>
+  <div class="distance" id="distance">--</div>
+  <div class="road" id="road">Tên đường sẽ hiển thị tại đây</div>
+  <div class="sub" id="detail">Chọn điểm đến để tính tuyến đường.</div>
+  <div class="stats"><div class="stat"><b id="remaining">--</b><span>Quãng đường còn lại</span></div><div class="stat"><b id="eta">--</b><span>Thời gian ước tính</span></div></div>
+  <div class="actions"><button id="appleBtn" class="primary" disabled>Mở Apple Maps</button><button id="stopBtn" disabled>Dừng dẫn đường</button></div>
+ </section>
+ <section class="panel">
+  <div style="font-weight:750;margin-bottom:8px">Các bước chỉ đường</div>
+  <div class="steps" id="steps"><div class="note">Các bước rẽ sẽ xuất hiện sau khi tính tuyến.</div></div>
+ </section>
+ <section class="panel">
+  <div style="font-weight:750;margin-bottom:7px">Kết nối Mi Band</div>
+  <div class="note">Ứng dụng này chưa thể gửi chỉ dẫn trực tiếp qua Bluetooth đến Mi Band 9 Active. Hãy bật thông báo ứng dụng trong Mi Fitness nếu muốn thử nhận cảnh báo từ iPhone. Việc chuyển tiếp thông báo và rung phụ thuộc khả năng của Mi Fitness/firmware.</div>
+ </section>
+ <section class="panel note">
+  <b>Lưu ý về dữ liệu:</b> Bản thử nghiệm sử dụng OpenStreetMap, Nominatim và máy chủ OSRM công cộng. Cần Internet; dịch vụ công cộng có giới hạn và không bảo đảm dùng liên tục. Không thao tác khi đang lái xe.
+ </section>
+</main>
+<footer>Bản thử nghiệm cộng đồng • Bản đồ © OpenStreetMap contributors</footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(() => {
+ const $ = id => document.getElementById(id);
+ const status = msg => $('status').textContent = msg;
+ let map, userMarker, destinationMarker, routeLine, watchId=null, currentPos=null, destination=null, routeData=null, activeStep=0;
+ const fmt = m => m < 1000 ? Math.max(0,Math.round(m/10)*10)+' m' : (m/1000).toFixed(1)+' km';
+ const dist = (a,b) => {const R=6371000,p=Math.PI/180,d1=(b[0]-a[0])*p,d2=(b[1]-a[1])*p,x=Math.sin(d1/2)**2+Math.cos(a[0]*p)*Math.cos(b[0]*p)*Math.sin(d2/2)**2;return 2*R*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));};
+ const turnText = m => {
+  const t=m.type, d=m.modifier||'';
+  if(t==='arrive') return 'ĐÃ ĐẾN NƠI';
+  if(t==='depart') return 'BẮT ĐẦU DI CHUYỂN';
+  if(t==='roundabout'||t==='rotary') return 'ĐI VÀO VÒNG XUYẾN';
+  if(t==='uturn') return 'QUAY ĐẦU';
+  if(d.includes('left')) return d.includes('sharp')?'RẼ GẮT TRÁI':d.includes('slight')?'CHẾCH TRÁI':'RẼ TRÁI';
+  if(d.includes('right')) return d.includes('sharp')?'RẼ GẮT PHẢI':d.includes('slight')?'CHẾCH PHẢI':'RẼ PHẢI';
+  if(d==='straight') return 'ĐI THẲNG';
+  if(t==='merge') return 'NHẬP LÀN';
+  if(t==='fork') return 'TẠI NGÃ RẼ';
+  return 'TIẾP TỤC DI CHUYỂN';
+ };
+ function initMap(){
+  map=L.map('map',{zoomControl:false}).setView([10.98,106.65],13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+  L.control.zoom({position:'bottomright'}).addTo(map);
+ }
+ function getPosition(){
+  return new Promise((resolve,reject)=>{
+   if(!navigator.geolocation) return reject(new Error('Trình duyệt không hỗ trợ GPS.'));
+   navigator.geolocation.getCurrentPosition(p=>resolve([p.coords.latitude,p.coords.longitude]),e=>reject(new Error(e.message)),{enableHighAccuracy:true,timeout:15000,maximumAge:5000});
+  });
+ }
+ async function locate(){
+  status('Đang lấy vị trí GPS…');
+  try{
+   currentPos=await getPosition();
+   if(userMarker) userMarker.setLatLng(currentPos); else userMarker=L.circleMarker(currentPos,{radius:8,color:'#fff',weight:3,fillColor:'#1687d9',fillOpacity:1}).addTo(map).bindPopup('Vị trí của bạn');
+   map.setView(currentPos,16); status('Đã xác định vị trí GPS.');
+  }catch(e){status('Không lấy được GPS: '+e.message+'. Hãy bật Dịch vụ định vị và cho phép Safari truy cập vị trí.');}
+ }
+ async function geocode(q){
+  const url='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q='+encodeURIComponent(q);
+  const r=await fetch(url,{headers:{'Accept-Language':'vi'}});
+  if(!r.ok) throw new Error('Không tìm được địa chỉ. Thử nhập cụ thể hơn.');
+  const a=await r.json(); if(!a.length) throw new Error('Không tìm thấy điểm đến.');
+  return [Number(a[0].lat),Number(a[0].lon),a[0].display_name];
+ }
+ async function buildRoute(){
+  if(!currentPos) await locate();
+  if(!currentPos) return;
+  const q=$('destination').value.trim(); if(!q){status('Hãy nhập điểm đến.');return;}
+  $('searchBtn').disabled=true; status('Đang tìm địa chỉ và tính tuyến đường…');
+  try{
+   const g=await geocode(q); destination=[g[0],g[1]];
+   if(destinationMarker) destinationMarker.setLatLng(destination); else destinationMarker=L.marker(destination).addTo(map);
+   destinationMarker.bindPopup(g[2]);
+   const url=`https://router.project-osrm.org/route/v1/driving/${currentPos[1]},${currentPos[0]};${destination[1]},${destination[0]}?overview=full&geometries=geojson&steps=true`;
+   const r=await fetch(url); if(!r.ok) throw new Error('Máy chủ tìm đường tạm thời không phản hồi.');
+   const data=await r.json(); if(data.code!=='Ok'||!data.routes.length) throw new Error('Không tìm thấy tuyến đường đi xe.');
+   routeData=data.routes[0]; activeStep=0;
+   const coords=routeData.geometry.coordinates.map(c=>[c[1],c[0]]);
+   if(routeLine) routeLine.remove(); routeLine=L.polyline(coords,{color:'#1687d9',weight:6,opacity:.9}).addTo(map);
+   map.fitBounds(routeLine.getBounds(),{padding:[25,25]});
+   $('routeBtn').disabled=false; $('appleBtn').disabled=false;
+   $('remaining').textContent=fmt(routeData.distance); $('eta').textContent=Math.round(routeData.duration/60)+' phút';
+   renderSteps(); updateInstruction(); status('Đã tính tuyến đường. Nhấn “Bắt đầu dẫn đường”.');
+  }catch(e){status(e.message);}
+  finally{$('searchBtn').disabled=false;}
+ }
+ function allSteps(){return routeData.legs.flatMap(l=>l.steps).filter(s=>s.maneuver);}
+ function renderSteps(){
+  const ss=allSteps(); $('steps').innerHTML=ss.map((s,i)=>`<div class="step"><b>${i+1}. ${turnText(s.maneuver)}</b> · ${fmt(s.distance)}<br><small>${(s.name||'Không rõ tên đường')}</small></div>`).join('');
+ }
+ function updateInstruction(){
+  if(!routeData||!currentPos)return;
+  const ss=allSteps(); if(!ss.length)return;
+  let best=activeStep, bestD=Infinity;
+  for(let i=Math.max(0,activeStep);i<ss.length;i++){
+   const loc=ss[i].maneuver.location; const d=dist(currentPos,[loc[1],loc[0]]);
+   if(d<bestD){bestD=d;best=i;}
+   if(i>activeStep&&d>bestD+100)break;
+  }
+  activeStep=Math.max(activeStep,best);
+  const s=ss[activeStep]; if(!s)return;
+  const loc=s.maneuver.location; const d=dist(currentPos,[loc[1],loc[0]]);
+  $('instruction').textContent=turnText(s.maneuver);
+  $('distance').textContent=fmt(d);
+  $('road').textContent=s.name||'Chưa có tên đường';
+  $('detail').textContent=s.ref?'Đường '+s.ref:'Theo hướng dẫn tuyến đường';
+  const remaining=Math.max(0,dist(currentPos,destination));
+  $('remaining').textContent=fmt(remaining);
+  if(d<35&&activeStep<ss.length-1) activeStep++;
+ }
+ function start(){
+  if(!routeData)return;
+  if(!navigator.geolocation){status('Thiết bị không hỗ trợ GPS.');return;}
+  if(watchId!==null)navigator.geolocation.clearWatch(watchId);
+  watchId=navigator.geolocation.watchPosition(p=>{
+   currentPos=[p.coords.latitude,p.coords.longitude];
+   if(userMarker)userMarker.setLatLng(currentPos);else userMarker=L.circleMarker(currentPos,{radius:8,color:'#fff',weight:3,fillColor:'#1687d9',fillOpacity:1}).addTo(map);
+   updateInstruction();
+  },e=>status('GPS gặp lỗi: '+e.message),{enableHighAccuracy:true,maximumAge:3000,timeout:15000});
+  $('stopBtn').disabled=false; status('Đang theo dõi GPS. Giữ trang web mở khi di chuyển.');
+ }
+ function stop(){
+  if(watchId!==null)navigator.geolocation.clearWatch(watchId);
+  watchId=null; $('stopBtn').disabled=true; status('Đã dừng theo dõi GPS.');
+ }
+ $('locateBtn').addEventListener('click',locate);
+ $('searchBtn').addEventListener('click',buildRoute);
+ $('routeBtn').addEventListener('click',start);
+ $('stopBtn').addEventListener('click',stop);
+ $('appleBtn').addEventListener('click',()=>{
+  if(!destination)return;
+  const url='https://maps.apple.com/?daddr='+destination[0]+','+destination[1]+'&dirflg=d';
+  window.location.href=url;
+ });
+ $('destination').addEventListener('keydown',e=>{if(e.key==='Enter')buildRoute();});
+ initMap();
+ if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+})();
+</script>
+</body>
+</html>
